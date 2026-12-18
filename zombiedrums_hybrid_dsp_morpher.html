@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZombieDrums — Undead DSP Percussion Synth</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter & JetBrains Mono fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['JetBrains Mono', 'monospace'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        chassis: '#000000',
+                        panel: '#050a06',
+                        panelBorder: '#16a34a',
+                        accent: '#22c55e',
+                        accentHover: '#4ade80',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #000000;
+            color: #4ade80;
+            text-shadow: 0 0 2px rgba(74, 222, 128, 0.25);
+        }
+        /* Custom Range Slider Styling */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+            width: 100%;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 4px;
+            border-radius: 2px;
+            background: #0a2a14;
+            border: 1px solid #16a34a;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 2px;
+            background: #22c55e;
+            border: 1px solid #bbf7d0;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(34, 197, 94, 0.8);
+            transition: transform 0.1s ease, background-color 0.1s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            background: #4ade80;
+        }
+        input[type="range"]::-moz-range-track {
+            height: 4px;
+            border-radius: 2px;
+            background: #0a2a14;
+            border: 1px solid #16a34a;
+        }
+        input[type="range"]::-moz-range-thumb {
+            height: 14px;
+            width: 14px;
+            border-radius: 2px;
+            background: #22c55e;
+            border: 1px solid #bbf7d0;
+        }
+        /* Subtle CRT scanline overlay */
+        .crt-overlay {
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.03));
+            background-size: 100% 3px, 6px 100%;
+            pointer-events: none;
+        }
+        @keyframes recPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.2; }
+        }
+        .rec-blink {
+            animation: recPulse 0.8s infinite ease-in-out;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #000000; }
+        ::-webkit-scrollbar-thumb { background: #16a34a; border-radius: 2px; }
+        ::-webkit-scrollbar-thumb:hover { background: #22c55e; }
+    </style>
+</head>
+<body class="bg-black text-green-400 min-h-screen flex flex-col font-mono antialiased selection:bg-green-500 selection:text-black">
+    <div class="crt-overlay fixed inset-0 z-50"></div>
+
+    <!-- Header -->
+    <header class="border-b border-green-500/80 bg-black/95 sticky top-0 z-30">
+        <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded border border-green-400 bg-green-950/60 flex items-center justify-center shadow-[0_0_15px_rgba(34,197,94,0.4)]">
+                    <svg class="w-5 h-5 text-green-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h2l2-7 4 14 3-10 2 6 2-3h3"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-widest text-green-300 flex items-center gap-2 uppercase">
+                        ZombieDrums <span class="text-[10px] tracking-widest bg-green-500/20 text-green-300 px-2 py-0.5 rounded border border-green-400/60">v4.0 TOXIC</span>
+                    </h1>
+                    <p class="text-[11px] text-green-500/90">10 Undead DSP Modules &bull; 16-Step Sequencer &bull; Chaos Engine &bull; Bitcrush/FX Rack</p>
+                </div>
+            </div>
+
+            <!-- Transport & Export Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button id="btnSeqPlay" class="px-4 py-2 rounded border border-green-400 bg-green-500 hover:bg-green-400 text-black text-xs font-bold uppercase transition flex items-center gap-2 active:scale-95 shadow-[0_0_12px_rgba(34,197,94,0.5)]">
+                    <svg id="iconPlay" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    <svg id="iconStop" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
+                    <span id="txtSeqPlay">Play Seq</span>
+                </button>
+
+                <button id="btnChaos" class="px-3.5 py-2 rounded border border-green-400 bg-green-950/60 hover:bg-green-900/70 text-green-300 text-xs font-bold uppercase transition active:scale-95 shadow-[0_0_8px_rgba(34,197,94,0.3)]" title="Mutate Sound & Pattern Simultaneously">
+                    ☣ Chaos Mutate
+                </button>
+
+                <button id="btnRecordOut" class="px-3.5 py-2 rounded border border-green-500/70 bg-black hover:bg-green-950/70 text-green-300 text-xs font-semibold uppercase transition flex items-center gap-2 active:scale-95">
+                    <span id="recDot" class="w-2.5 h-2.5 rounded-full bg-green-500"></span>
+                    <span id="txtRecordOut">Record Out</span>
+                </button>
+
+                <div class="h-6 w-px bg-green-500/40 hidden sm:block"></div>
+
+                <button id="btnTriggerTop" class="px-3.5 py-2 rounded border border-green-500/70 bg-black hover:bg-green-950 text-green-300 text-xs font-semibold uppercase transition flex items-center gap-1.5 active:scale-95">
+                    Hit
+                </button>
+
+                <button id="btnExportWav" class="px-3.5 py-2 rounded border border-green-300 bg-green-900/80 hover:bg-green-400 hover:text-black text-green-200 text-xs font-bold uppercase transition flex items-center gap-1.5 active:scale-95">
+                    Export WAV
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 flex flex-col gap-5">
+
+        <!-- TOP: 16-STEP DRUM SEQUENCER -->
+        <section class="bg-panel border border-green-500/70 rounded-xl p-4 sm:p-5 shadow-[0_0_20px_rgba(22,163,74,0.12)]">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+                <div class="flex flex-wrap items-center gap-4">
+                    <h2 class="text-xs uppercase tracking-widest text-green-300 font-bold flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-green-400 shadow-[0_0_8px_#4ade80]"></span>
+                        16-Step Sequencer Matrix
+                    </h2>
+                    <div class="flex items-center gap-2 bg-black px-3 py-1.5 rounded border border-green-500/60">
+                        <label for="seqBpm" class="text-[11px] text-green-500">BPM</label>
+                        <input id="seqBpm" type="number" min="40" max="260" value="128" class="w-14 bg-transparent text-green-300 font-bold text-sm focus:outline-none text-center">
+                    </div>
+                    <div class="flex items-center gap-2.5 bg-black px-3 py-1.5 rounded border border-green-500/60 min-w-[155px]">
+                        <label for="seqSwing" class="text-[11px] text-green-500">SWING</label>
+                        <input id="seqSwing" type="range" min="0" max="75" value="12" class="w-20">
+                        <span id="seqSwingVal" class="text-xs font-semibold text-green-300 w-8 text-right">12%</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="machinePreset" class="bg-black border border-green-500/70 rounded px-2.5 py-1.5 text-xs text-green-300 focus:outline-none focus:border-green-300">
+                        <option value="default">Emulator: Default DSP</option>
+                        <option value="tr808">Emulator: TR-808 (Analog Sub)</option>
+                        <option value="tr909">Emulator: TR-909 (House/Techno)</option>
+                        <option value="linn">Emulator: LinnDrum (80s Punch)</option>
+                        <option value="cr78">Emulator: CR-78 (Vintage Warm)</option>
+                        <option value="simmons">Emulator: Simmons SDS (Synth)</option>
+                        <option value="gabber">Emulator: 90s Gabber (Hardcore)</option>
+                        <option value="hybridInd">Kit: Hybrid Industrial</option>
+                        <option value="glitchCore">Kit: Glitch Core</option>
+                        <option value="undeadAc">Kit: Undead Acoustic</option>
+                    </select>
+                    <button id="btnSeqDemo" class="px-3 py-1.5 rounded bg-black hover:bg-green-950 border border-green-500/60 text-xs text-green-300 transition active:scale-95">
+                        Load Beat
+                    </button>
+                    <button id="btnSeqRand" class="px-3 py-1.5 rounded bg-black hover:bg-green-950 border border-green-500/60 text-xs text-green-300 transition active:scale-95">
+                        Rand Beat
+                    </button>
+                    <button id="btnSeqClear" class="px-3 py-1.5 rounded bg-black hover:bg-green-950 border border-green-500/60 text-xs text-green-300 transition active:scale-95">
+                        Clear
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto pb-2">
+                <div id="sequencerGrid" class="min-w-[760px] flex flex-col gap-1.5"></div>
+            </div>
+        </section>
+
+        <!-- BOTTOM: MASTER FX RACK + SYNTH EDITOR -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+            <!-- Left: Master Audio Out FX Rack -->
+            <div class="lg:col-span-4 flex flex-col gap-5">
+                <div class="bg-panel border border-green-500/70 rounded-xl p-4 shadow-[0_0_20px_rgba(22,163,74,0.12)] flex flex-col gap-3">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-xs uppercase tracking-widest text-green-300 font-bold flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-green-400"></span>
+                            Master FX Rack
+                        </h2>
+                        <span id="recStatusBadge" class="text-[10px] text-green-500 bg-black px-2 py-0.5 rounded border border-green-500/50">IDLE</span>
+                    </div>
+
+                    <!-- Performance FX -->
+                    <div class="grid grid-cols-1 gap-2 bg-black p-3 rounded border border-green-500/50">
+                        <div class="text-[10px] uppercase text-green-300 tracking-wider font-bold">Performance & Glitch</div>
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="text-green-500 w-20">PITCH SHIFT</span>
+                            <input id="fxPitch" type="range" min="-12" max="12" step="1" value="0">
+                            <span id="fxPitchVal" class="text-green-300 w-12 text-right">0 st</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="text-green-500 w-20">BITCRUSH</span>
+                            <input id="fxCrush" type="range" min="0" max="100" step="1" value="0">
+                            <span id="fxCrushVal" class="text-green-300 w-12 text-right">0%</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 pt-1">
+                            <button id="btnBeatRepeat" class="py-1.5 px-2 rounded bg-black border border-green-500/70 hover:bg-green-950 text-[11px] text-green-300 transition select-none active:scale-95">
+                                REPEAT (Hold)
+                            </button>
+                            <button id="btnGlitch" class="py-1.5 px-2 rounded bg-black border border-green-500/70 hover:bg-green-950 text-[11px] text-green-300 transition select-none active:scale-95">
+                                GLITCH (Hold)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Saturation, Overdrive, Ring Mod -->
+                    <div class="grid grid-cols-1 gap-2 bg-black p-3 rounded border border-green-500/50">
+                        <div class="text-[10px] uppercase text-green-300 tracking-wider font-bold">Harmonics & Modulation</div>
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="text-green-500 w-20">SATURATOR</span>
+                            <input id="fxSat" type="range" min="0" max="100" step="1" value="0">
+                            <span id="fxSatVal" class="text-green-300 w-12 text-right">0%</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="text-green-500 w-20">OVERDRIVE</span>
+                            <input id="fxDrive" type="range" min="0" max="100" step="1" value="0">
+                            <span id="fxDriveVal" class="text-green-300 w-12 text-right">0%</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="text-green-500 w-20">RING MOD</span>
+                            <input id="fxRingMix" type="range" min="0" max="100" step="1" value="0">
+                            <span id="fxRingMixVal" class="text-green-300 w-12 text-right">0%</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="text-green-500 w-20">RING FREQ</span>
+                            <input id="fxRingFreq" type="range" min="20" max="1200" step="10" value="180">
+                            <span id="fxRingFreqVal" class="text-green-300 w-12 text-right">180Hz</span>
+                        </div>
+                    </div>
+
+                    <!-- Delay & Reverb -->
+                    <div class="grid grid-cols-1 gap-2 bg-black p-3 rounded border border-green-500/50">
+                        <div class="text-[10px] uppercase text-green-300 tracking-wider font-bold">Delay & Reverb</div>
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="text-green-500 w-20">DELAY MIX</span>
+                            <input id="fxDelayMix" type="range" min="0" max="100" step="1" value="0">
+                            <span id="fxDelayMixVal" class="text-green-300 w-12 text-right">0%</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="text-green-500 w-20">DELAY TIME</span>
+                            <input id="fxDelayTime" type="range" min="60" max="800" step="10" value="250">
+                            <span id="fxDelayTimeVal" class="text-green-300 w-12 text-right">250ms</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="text-green-500 w-20">REVERB MIX</span>
+                            <input id="fxRevMix" type="range" min="0" max="100" step="1" value="10">
+                            <span id="fxRevMixVal" class="text-green-300 w-12 text-right">10%</span>
+                        </div>
+                    </div>
+
+                    <!-- 3-Band EQ -->
+                    <div class="grid grid-cols-1 gap-2 bg-black p-3 rounded border border-green-500/50">
+                        <div class="text-[10px] uppercase text-green-300 tracking-wider font-bold">3-Band Master EQ</div>
+                        <div class="flex items-center justify-between gap-3 text-xs">
+                            <span class="text-green-500 w-16">LOW 120Hz</span>
+                            <input id="eqLow" type="range" min="-15" max="15" step="0.5" value="2">
+                            <span id="eqLowVal" class="text-green-300 w-12 text-right">+2.0 dB</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 text-xs">
+                            <span class="text-green-500 w-16">MID 1.2kHz</span>
+                            <input id="eqMid" type="range" min="-15" max="15" step="0.5" value="0">
+                            <span id="eqMidVal" class="text-green-300 w-12 text-right">0.0 dB</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 text-xs">
+                            <span class="text-green-500 w-16">HIGH 6kHz</span>
+                            <input id="eqHigh" type="range" min="-15" max="15" step="0.5" value="1.5">
+                            <span id="eqHighVal" class="text-green-300 w-12 text-right">+1.5 dB</span>
+                        </div>
+                    </div>
+
+                    <!-- Compressor, Limiter & Master Gain -->
+                    <div class="grid grid-cols-1 gap-2 bg-black p-3 rounded border border-green-500/50">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] uppercase text-green-300 tracking-wider font-bold">Compressor & Limiter</span>
+                            <label class="flex items-center gap-1.5 text-[10px] text-green-300 cursor-pointer">
+                                <input id="limiterEnabled" type="checkbox" checked class="accent-green-500">
+                                LIM ON
+                            </label>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 text-xs">
+                            <span class="text-green-500 w-16">COMP THR</span>
+                            <input id="fxCompThresh" type="range" min="-40" max="0" step="1" value="-12">
+                            <span id="fxCompThreshVal" class="text-green-300 w-12 text-right">-12 dB</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 text-xs">
+                            <span class="text-green-500 w-16">LIM THR</span>
+                            <input id="limThresh" type="range" min="-24" max="0" step="0.5" value="-3">
+                            <span id="limThreshVal" class="text-green-300 w-12 text-right">-3.0 dB</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 text-xs">
+                            <span class="text-green-500 w-16">MASTER</span>
+                            <input id="masterVol" type="range" min="0" max="150" step="1" value="90">
+                            <span id="masterVolVal" class="text-green-300 w-12 text-right">90%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sample Export Settings -->
+                <div class="bg-panel border border-green-500/70 rounded-xl p-4 shadow-[0_0_20px_rgba(22,163,74,0.12)] flex flex-col gap-3">
+                    <h2 class="text-xs uppercase tracking-widest text-green-300 font-bold">One-Shot Export Settings</h2>
+                    <div class="grid grid-cols-2 gap-3 text-xs">
+                        <div>
+                            <label class="block text-green-500 mb-1">Sample Rate</label>
+                            <select id="exportSampleRate" class="w-full bg-black border border-green-500/60 rounded px-2.5 py-2 text-green-300 focus:outline-none focus:border-green-300">
+                                <option value="44100" selected>44100 Hz</option>
+                                <option value="48000">48000 Hz</option>
+                                <option value="96000">96000 Hz</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-green-500 mb-1">Tail Length</label>
+                            <select id="exportDuration" class="w-full bg-black border border-green-500/60 rounded px-2.5 py-2 text-green-300 focus:outline-none focus:border-green-300">
+                                <option value="auto" selected>Auto (Smart)</option>
+                                <option value="0.5">0.5 sec</option>
+                                <option value="1.0">1.0 sec</option>
+                                <option value="2.0">2.0 sec</option>
+                                <option value="3.5">3.5 sec</option>
+                            </select>
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-2 text-xs text-green-300 cursor-pointer select-none">
+                        <input type="checkbox" id="normalizeWav" checked class="accent-green-500 w-4 h-4 rounded">
+                        <span>Normalize peak to -0.3 dBFS on export</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Right: Oscilloscope & Active Module Parameter Editor -->
+            <div class="lg:col-span-8 flex flex-col gap-5">
+                <!-- Visualizer Card -->
+                <div class="bg-panel border border-green-500/70 rounded-xl p-4 sm:p-5 shadow-[0_0_20px_rgba(22,163,74,0.12)]">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div class="flex items-center gap-3">
+                            <h2 id="activeModuleTitle" class="text-xl font-bold tracking-widest text-green-300">KICK</h2>
+                            <span id="activeModuleDesc" class="text-xs text-green-500 bg-black px-2.5 py-1 rounded border border-green-500/50">Sub-punch sine sweep + transient click</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button id="btnRandomize" class="px-3 py-1.5 rounded bg-black hover:bg-green-950 border border-green-500/60 text-xs text-green-300 transition active:scale-95">
+                                Randomize Sound
+                            </button>
+                            <button id="btnReset" class="px-3 py-1.5 rounded bg-black hover:bg-green-950 border border-green-500/60 text-xs text-green-300 transition active:scale-95">
+                                Reset
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="relative w-full h-40 sm:h-48 bg-black rounded border border-green-500/70 overflow-hidden shadow-[inset_0_0_20px_rgba(34,197,94,0.15)]">
+                        <canvas id="waveformCanvas" class="w-full h-full block"></canvas>
+                        <div id="renderBadge" class="absolute top-2.5 right-3 text-[10px] text-green-400 bg-black/80 px-2 py-0.5 rounded border border-green-500/40">
+                            Peak: 0.00 dB | 0.00 s
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Parameter Controls Card -->
+                <div class="bg-panel border border-green-500/70 rounded-xl p-4 sm:p-6 shadow-[0_0_20px_rgba(22,163,74,0.12)]">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-xs uppercase tracking-widest text-green-300 font-bold">Synthesis Parameters</h3>
+                        <span class="text-xs text-green-500">Click any track name above to edit its sound</span>
+                    </div>
+                    <div id="paramsContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4"></div>
+                </div>
+
+                <!-- Hybrid DSP Morpher & Sample Importer -->
+                <div class="bg-panel border border-green-500/70 rounded-xl p-4 sm:p-5 shadow-[0_0_20px_rgba(22,163,74,0.12)] flex flex-col gap-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-xs uppercase tracking-widest text-green-300 font-bold flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-green-400"></span>
+                                Hybrid DSP Morpher (Sample + Synth)
+                            </h3>
+                            <p class="text-[11px] text-green-500">Load your attached audio files here to analyze & morph with the active DSP module</p>
+                        </div>
+                        <label class="px-3 py-1.5 rounded border border-green-400 bg-green-950/60 hover:bg-green-900/70 text-green-300 text-xs font-bold uppercase cursor-pointer transition">
+                            + Load Audio Files
+                            <input id="sampleUpload" type="file" accept="audio/*" multiple class="hidden">
+                        </label>
+                    </div>
+
+                    <div id="sampleStatus" class="text-[11px] text-green-500 bg-black px-3 py-2 rounded border border-green-500/40">
+                        No external sample loaded for this module yet — drop or load audio files above.
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                        <div class="flex flex-col gap-1">
+                            <div class="flex justify-between">
+                                <span class="text-green-400">Morph (DSP ↔ Sample)</span>
+                                <span id="morphMixVal" class="text-green-200 font-bold">0%</span>
+                            </div>
+                            <input id="morphMix" type="range" min="0" max="100" value="0">
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <div class="flex justify-between">
+                                <span class="text-green-400">Sample Pitch</span>
+                                <span id="morphPitchVal" class="text-green-200 font-bold">0 st</span>
+                            </div>
+                            <input id="morphPitch" type="range" min="-24" max="24" value="0">
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <div class="flex justify-between">
+                                <span class="text-green-400">Spectral Mangle</span>
+                                <span id="morphMangleVal" class="text-green-200 font-bold">0%</span>
+                            </div>
+                            <input id="morphMangle" type="range" min="0" max="100" value="0">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-green-500/60 bg-black py-3 mt-auto">
+        <div class="max-w-[1440px] mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2 text-xs text-green-500">
+            <span>ZombieDrums — Undead Web Audio API DSP</span>
+            <span>Shortcuts: <kbd class="bg-black border border-green-500/60 px-1.5 py-0.5 rounded text-green-300">Space</kbd> Play/Stop &bull; <kbd class="bg-black border border-green-500/60 px-1.5 py-0.5 rounded text-green-300">1-9, 0</kbd> Select & Hit</span>
+        </div>
+    </footer>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 right-6 bg-black border border-green-400 text-green-300 px-4 py-3 rounded shadow-[0_0_15px_rgba(34,197,94,0.5)] transform translate-y-20 opacity-0 transition-all duration-300 z-50 flex items-center gap-3 pointer-events-none">
+        <div class="w-2 h-2 rounded-full bg-green-400"></div>
+        <span id="toastMsg" class="text-sm font-medium">Ready!</span>
+    </div>
+
+    <script>
+    // =========================================================================
+    // 1. MODULE DEFINITIONS & STATE
+    // =========================================================================
+    const MODULES = [
+        {
+            id: 'kick', name: 'KICK', key: '1', desc: 'Punchy sine pitch-sweep + transient click',
+            defaultDuration: 0.65,
+            params: [
+                { id: 'pitch', label: 'Base Pitch', unit: 'Hz', min: 30, max: 120, step: 1, val: 52 },
+                { id: 'sweep', label: 'Pitch Sweep', unit: 'Hz', min: 50, max: 450, step: 5, val: 180 },
+                { id: 'sweepTime', label: 'Sweep Decay', unit: 'ms', min: 15, max: 200, step: 1, val: 55 },
+                { id: 'decay', label: 'Amp Decay', unit: 'ms', min: 80, max: 1200, step: 10, val: 380 },
+                { id: 'click', label: 'Transient Click', unit: '%', min: 0, max: 100, step: 1, val: 35 },
+                { id: 'drive', label: 'Saturation Drive', unit: '%', min: 0, max: 100, step: 1, val: 25 },
+                { id: 'volume', label: 'Output Gain', unit: '%', min: 10, max: 100, step: 1, val: 90 }
+            ]
+        },
+        {
+            id: 'snare', name: 'SNARE', key: '2', desc: 'Dual resonant body + bandpass wire noise',
+            defaultDuration: 0.55,
+            params: [
+                { id: 'pitch', label: 'Body Pitch', unit: 'Hz', min: 110, max: 320, step: 1, val: 185 },
+                { id: 'bodyDecay', label: 'Body Decay', unit: 'ms', min: 40, max: 300, step: 5, val: 120 },
+                { id: 'noiseMix', label: 'Snare Wire Mix', unit: '%', min: 0, max: 100, step: 1, val: 75 },
+                { id: 'noiseDecay', label: 'Wire Decay', unit: 'ms', min: 60, max: 600, step: 5, val: 210 },
+                { id: 'tone', label: 'Wire Filter Freq', unit: 'Hz', min: 800, max: 8000, step: 50, val: 2800 },
+                { id: 'drive', label: 'Snap Drive', unit: '%', min: 0, max: 100, step: 1, val: 20 },
+                { id: 'volume', label: 'Output Gain', unit: '%', min: 10, max: 100, step: 1, val: 85 }
+            ]
+        },
+        {
+            id: 'clap', name: 'CLAP', key: '3', desc: 'Multi-burst staggered noise + diffused tail',
+            defaultDuration: 0.65,
+            params: [
+                { id: 'spread', label: 'Burst Spread', unit: 'ms', min: 5, max: 25, step: 1, val: 12 },
+                { id: 'bursts', label: 'Clap Bursts', unit: '', min: 2, max: 6, step: 1, val: 4 },
+                { id: 'decay', label: 'Tail Decay', unit: 'ms', min: 80, max: 600, step: 10, val: 260 },
+                { id: 'filterFreq', label: 'Bandpass Freq', unit: 'Hz', min: 600, max: 4000, step: 50, val: 1350 },
+                { id: 'q', label: 'Filter Q', unit: '', min: 0.5, max: 5.0, step: 0.1, val: 1.6 },
+                { id: 'volume', label: 'Output Gain', unit: '%', min: 10, max: 100, step: 1, val: 85 }
+            ]
+        },
+        {
+            id: 'rimshot', name: 'RIMSHOT', key: '4', desc: 'High-Q wooden knock + metallic edge click',
+            defaultDuration: 0.25,
+            params: [
+                { id: 'freq1', label: 'Primary Tone', unit: 'Hz', min: 250, max: 800, step: 5, val: 470 },
+                { id: 'freq2', label: 'Secondary Tone', unit: 'Hz', min: 900, max: 3000, step: 10, val: 1650 },
+                { id: 'decay', label: 'Decay', unit: 'ms', min: 15, max: 180, step: 1, val: 45 },
+                { id: 'click', label: 'Edge Click', unit: '%', min: 0, max: 100, step: 1, val: 65 },
+                { id: 'drive', label: 'Wood Bite', unit: '%', min: 0, max: 100, step: 1, val: 40 },
+                { id: 'volume', label: 'Output Gain', unit: '%', min: 10, max: 100, step: 1, val: 85 }
+            ]
+        },
+        {
+            id: 'hihat', name: 'HIHAT', key: '5', desc: 'Tight closed 6-oscillator metallic cluster',
+            defaultDuration: 0.22,
+            params: [
+                { id: 'tone', label: 'Metallic Pitch', unit: '%', min: 60, max: 180, step: 1, val: 100 },
+                { id: 'decay', label: 'Decay', unit: 'ms', min: 15, max: 160, step: 1, val: 48 },
+                { id: 'hpFreq', label: 'Highpass Freq', unit: 'Hz', min: 3000, max: 12000, step: 100, val: 7200 },
+                { id: 'noiseMix', label: 'Air Noise Mix', unit: '%', min: 0, max: 100, step: 1, val: 35 },
+                { id: 'volume', label: 'Output Gain', unit: '%', min: 10, max: 100, step: 1, val: 75 }
+            ]
+        },
+        {
+            id: 'openhat', name: 'OPENHAT', key: '6', desc: 'Sustained shimmering metallic sizzle',
+            defaultDuration: 1.2,
+            params: [
+                { id: 'tone', label: 'Metallic Pitch', unit: '%', min: 60, max: 180, step: 1, val: 105 },
+                { id: 'decay', label: 'Decay', unit: 'ms', min: 180, max: 1100, step: 10, val: 480 },
+                { id: 'hpFreq', label: 'Highpass Freq', unit: 'Hz', min: 2500, max: 11000, step: 100, val: 6500 },
+                { id: 'noiseMix', label: 'Air Noise Mix', unit: '%', min: 0, max: 100, step: 1, val: 45 },
+                { id: 'volume', label: 'Output Gain', unit: '%', min: 10, max: 100, step: 1, val: 75 }
+            ]
+        },
+        {
+            id: 'cymbal', name: 'CYMBAL', key: '7', desc: 'Wide crash cymbal with dense FM partials',
+            defaultDuration: 2.8,
+            params: [
+                { id: 'tone', label: 'Fundamental Scale', unit: '%', min: 60, max: 160, step: 1, val: 95 },
+                { id: 'decay', label: 'Crash Decay', unit: 'ms', min: 500, max: 2600, step: 20, val: 1600 },
+                { id: 'hpFreq', label: 'Low Cut Freq', unit: 'Hz', min: 1500, max: 9000, step: 100, val: 4200 },
+                { id: 'shimmer', label: 'Shimmer Noise', unit: '%', min: 0, max: 100, step: 1, val: 60 },
+                { id: 'volume', label: 'Output Gain', unit: '%', min: 10, max: 100, step: 1, val: 75 }
+            ]
+        },
+        {
+            id: 'supersnare', name: 'SUPERSNARE', key: '8', desc: 'Massive layered body + detuned FM ring + bright noise',
+            defaultDuration: 0.9,
+            params: [
+                { id: 'pitch', label: 'Core Pitch', unit: 'Hz', min: 120, max: 300, step: 1, val: 175 },
+                { id: 'punch', label: 'Pitch Drop', unit: 'Hz', min: 100, max: 600, step: 10, val: 320 },
+                { id: 'bodyDecay', label: 'Body Decay', unit: 'ms', min: 80, max: 450, step: 5, val: 210 },
+                { id: 'noiseMix', label: 'Wall of Noise', unit: '%', min: 20, max: 100, step: 1, val: 90 },
+                { id: 'noiseDecay', label: 'Tail Decay', unit: 'ms', min: 150, max: 850, step: 10, val: 420 },
+                { id: 'drive', label: 'Overdrive', unit: '%', min: 0, max: 100, step: 1, val: 60 },
+                { id: 'volume', label: 'Output Gain', unit: '%', min: 10, max: 100, step: 1, val: 90 }
+            ]
+        },
+        {
+            id: 'hardcorekick', name: 'HARDCOREKICK', key: '9', desc: 'Aggressive distorted gabber/hardstyle kick',
+            defaultDuration: 0.85,
+            params: [
+                { id: 'pitch', label: 'Sub Tail Pitch', unit: 'Hz', min: 35, max: 90, step: 1, val: 48 },
+                { id: 'sweep', label: 'Tok Punch Sweep', unit: 'Hz', min: 200, max: 900, step: 10, val: 580 },
+                { id: 'sweepTime', label: 'Sweep Speed', unit: 'ms', min: 15, max: 150, step: 1, val: 42 },
+                { id: 'decay', label: 'Tail Length', unit: 'ms', min: 150, max: 800, step: 10, val: 480 },
+                { id: 'distortion', label: 'Hard Clip Drive', unit: '%', min: 10, max: 100, step: 1, val: 85 },
+                { id: 'eqBoost', label: 'Mid Bite Freq', unit: 'Hz', min: 400, max: 2500, step: 25, val: 1100 },
+                { id: 'volume', label: 'Output Gain', unit: '%', min: 10, max: 100, step: 1, val: 85 }
+            ]
+        },
+        {
+            id: 'metalcymbal', name: 'METAL CYMBAL', key: '0', desc: 'Inharmonic FM bell + harsh industrial ring',
+            defaultDuration: 3.0,
+            params: [
+                { id: 'carrier', label: 'Carrier Freq', unit: 'Hz', min: 300, max: 2200, step: 10, val: 820 },
+                { id: 'ratio', label: 'FM Ratio', unit: 'x', min: 1.1, max: 4.5, step: 0.05, val: 2.37 },
+                { id: 'modIndex', label: 'Metal Bite (FM)', unit: '%', min: 10, max: 100, step: 1, val: 75 },
+                { id: 'decay', label: 'Ring Decay', unit: 'ms', min: 400, max: 2800, step: 20, val: 1900 },
+                { id: 'noiseMix', label: 'Harsh Noise', unit: '%', min: 0, max: 100, step: 1, val: 40 },
+                { id: 'volume', label: 'Output Gain', unit: '%', min: 10, max: 100, step: 1, val: 80 }
+            ]
+        }
+    ];
+
+    const state = {
+        activeModuleId: 'kick',
+        values: {},
+        buffers: {},
+        userSamples: {},
+        userSampleInfo: {},
+        morphSettings: {},
+        mutes: {},
+        pattern: {},
+        isPlaying: false,
+        currentStep: 0,
+        nextNoteTime: 0,
+        timerId: null,
+        audioCtx: null,
+        masterChain: null,
+        beatRepeatActive: false,
+        glitchActive: false,
+        masterPitchSemitones: 0,
+        bitcrushAmount: 0,
+        isRecording: false,
+        recProcessor: null,
+        recBuffers: []
+    };
+
+    const MACHINE_PRESETS = {
+        default: null,
+        tr808: {
+            kick: { pitch: 44, sweep: 110, sweepTime: 70, decay: 750, click: 12, drive: 8 },
+            snare: { pitch: 180, bodyDecay: 95, noiseMix: 70, noiseDecay: 190, tone: 2200, drive: 10 },
+            clap: { spread: 14, bursts: 4, decay: 290, filterFreq: 1150, q: 1.4 },
+            hihat: { tone: 95, decay: 38, hpFreq: 7600, noiseMix: 25 },
+            openhat: { tone: 95, decay: 580, hpFreq: 6800, noiseMix: 30 },
+            cymbal: { tone: 88, decay: 1800, hpFreq: 4000, shimmer: 50 }
+        },
+        tr909: {
+            kick: { pitch: 54, sweep: 240, sweepTime: 48, decay: 320, click: 55, drive: 35 },
+            snare: { pitch: 195, bodyDecay: 110, noiseMix: 85, noiseDecay: 240, tone: 3400, drive: 28 },
+            clap: { spread: 11, bursts: 4, decay: 240, filterFreq: 1500, q: 1.8 },
+            hihat: { tone: 115, decay: 46, hpFreq: 7000, noiseMix: 45 },
+            openhat: { tone: 115, decay: 440, hpFreq: 6200, noiseMix: 55 },
+            rimshot: { freq1: 490, freq2: 1750, decay: 38, click: 80, drive: 50 }
+        },
+        linn: {
+            kick: { pitch: 58, sweep: 150, sweepTime: 35, decay: 260, click: 60, drive: 42 },
+            snare: { pitch: 210, bodyDecay: 140, noiseMix: 90, noiseDecay: 280, tone: 2600, drive: 45 },
+            clap: { spread: 10, bursts: 3, decay: 310, filterFreq: 1400, q: 1.1 },
+            rimshot: { freq1: 420, freq2: 1420, decay: 55, click: 75, drive: 35 },
+            supersnare: { pitch: 190, punch: 260, bodyDecay: 240, noiseMix: 95, noiseDecay: 520, drive: 55 }
+        },
+        cr78: {
+            kick: { pitch: 65, sweep: 85, sweepTime: 45, decay: 210, click: 8, drive: 5 },
+            snare: { pitch: 240, bodyDecay: 75, noiseMix: 55, noiseDecay: 130, tone: 1800, drive: 5 },
+            hihat: { tone: 82, decay: 30, hpFreq: 6500, noiseMix: 20 },
+            openhat: { tone: 82, decay: 280, hpFreq: 5800, noiseMix: 25 },
+            rimshot: { freq1: 620, freq2: 2100, decay: 32, click: 45, drive: 15 }
+        },
+        simmons: {
+            kick: { pitch: 48, sweep: 340, sweepTime: 85, decay: 420, click: 40, drive: 30 },
+            snare: { pitch: 165, bodyDecay: 220, noiseMix: 80, noiseDecay: 340, tone: 3100, drive: 40 },
+            supersnare: { pitch: 160, punch: 480, bodyDecay: 320, noiseMix: 90, noiseDecay: 600, drive: 65 },
+            metalcymbal: { carrier: 640, ratio: 2.15, modIndex: 85, decay: 2200, noiseMix: 50 }
+        },
+        gabber: {
+            kick: { pitch: 46, sweep: 400, sweepTime: 38, decay: 480, click: 80, drive: 95 },
+            hardcorekick: { pitch: 44, sweep: 760, sweepTime: 35, decay: 540, distortion: 100, eqBoost: 1250 },
+            supersnare: { pitch: 170, punch: 520, bodyDecay: 280, noiseMix: 100, noiseDecay: 560, drive: 95 },
+            metalcymbal: { carrier: 980, ratio: 2.73, modIndex: 95, decay: 2400, noiseMix: 70 }
+        },
+        hybridInd: {
+            kick: { pitch: 42, sweep: 280, sweepTime: 50, decay: 520, click: 70, drive: 75 },
+            snare: { pitch: 165, bodyDecay: 190, noiseMix: 95, noiseDecay: 380, tone: 2900, drive: 68 },
+            metalcymbal: { carrier: 720, ratio: 3.12, modIndex: 90, decay: 2600, noiseMix: 65 }
+        },
+        glitchCore: {
+            kick: { pitch: 58, sweep: 420, sweepTime: 22, decay: 180, click: 95, drive: 60 },
+            rimshot: { freq1: 580, freq2: 2450, decay: 25, click: 100, drive: 85 },
+            hihat: { tone: 155, decay: 24, hpFreq: 8500, noiseMix: 70 }
+        },
+        undeadAc: {
+            kick: { pitch: 56, sweep: 140, sweepTime: 40, decay: 310, click: 42, drive: 18 },
+            snare: { pitch: 198, bodyDecay: 135, noiseMix: 78, noiseDecay: 250, tone: 2600, drive: 22 },
+            cymbal: { tone: 98, decay: 2200, hpFreq: 3800, shimmer: 72 }
+        }
+    };
+
+    async function applyMachinePreset(presetKey) {
+        if (presetKey === 'default') {
+            MODULES.forEach(mod => {
+                mod.params.forEach(p => { state.values[mod.id][p.id] = p.val; });
+            });
+        } else {
+            const preset = MACHINE_PRESETS[presetKey];
+            if (!preset) return;
+            Object.keys(preset).forEach(modId => {
+                Object.assign(state.values[modId], preset[modId]);
+            });
+        }
+        renderParams();
+        await bakeAllBuffers();
+        showToast(`Loaded Emulator: ${presetKey.toUpperCase()}`);
+    }
+
+    function loadDemoBeat() {
+        MODULES.forEach(m => state.pattern[m.id].fill(false));
+        [0, 4, 8, 12].forEach(i => state.pattern.kick[i] = true);
+        [4, 12].forEach(i => state.pattern.snare[i] = true);
+        [4, 12, 15].forEach(i => state.pattern.clap[i] = true);
+        [0, 2, 4, 6, 8, 10, 12, 14].forEach(i => state.pattern.hihat[i] = true);
+        [2, 10].forEach(i => state.pattern.openhat[i] = true);
+        [14].forEach(i => state.pattern.rimshot[i] = true);
+        [0].forEach(i => state.pattern.cymbal[i] = true);
+    }
+
+    function initState() {
+        MODULES.forEach(mod => {
+            state.values[mod.id] = {};
+            mod.params.forEach(p => { state.values[mod.id][p.id] = p.val; });
+            state.morphSettings[mod.id] = { mix: 0, pitch: 0, mangle: 0 };
+            state.mutes[mod.id] = false;
+            state.pattern[mod.id] = new Array(16).fill(false);
+        });
+        loadDemoBeat();
+    }
+
+    initState();
+
+    // =========================================================================
+    // 2. AUDIO CONTEXT & MASTER FX CHAIN (+ BITCRUSHER)
+    // =========================================================================
+    function createImpulseResponse(ctx, duration = 1.6, decay = 2.8) {
+        const len = Math.floor(ctx.sampleRate * duration);
+        const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+            const data = buf.getChannelData(ch);
+            for (let i = 0; i < len; i++) {
+                data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+            }
+        }
+        return buf;
+    }
+
+    function makeBitcrushCurve(amount) {
+        const n = 44100;
+        const curve = new Float32Array(n);
+        if (amount <= 0) {
+            for (let i = 0; i < n; i++) curve[i] = (i * 2) / n - 1;
+            return curve;
+        }
+        const steps = Math.max(2, Math.floor(64 - (amount / 100) * 60));
+        for (let i = 0; i < n; i++) {
+            const x = (i * 2) / n - 1;
+            curve[i] = Math.round(x * steps) / steps;
+        }
+        return curve;
+    }
+
+    function ensureAudioContext() {
+        if (!state.audioCtx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            state.audioCtx = new AudioCtx();
+
+            const input = state.audioCtx.createGain();
+
+            const crusher = state.audioCtx.createWaveShaper();
+            crusher.curve = makeBitcrushCurve(0);
+
+            const saturator = state.audioCtx.createWaveShaper();
+            saturator.curve = makeDistortionCurve(0, false);
+            saturator.oversample = '2x';
+
+            const overdrive = state.audioCtx.createWaveShaper();
+            overdrive.curve = makeDistortionCurve(0, true);
+            overdrive.oversample = '2x';
+
+            const ringDry = state.audioCtx.createGain(); ringDry.gain.value = 1;
+            const ringWet = state.audioCtx.createGain(); ringWet.gain.value = 0;
+            const ringNode = state.audioCtx.createGain(); ringNode.gain.value = 0;
+            const ringOsc = state.audioCtx.createOscillator();
+            ringOsc.type = 'sine'; ringOsc.frequency.value = 180;
+            ringOsc.connect(ringNode.gain); ringOsc.start();
+            const ringMerge = state.audioCtx.createGain();
+
+            const delayNode = state.audioCtx.createDelay(1.5); delayNode.delayTime.value = 0.25;
+            const delayFb = state.audioCtx.createGain(); delayFb.gain.value = 0.42;
+            const delayWet = state.audioCtx.createGain(); delayWet.gain.value = 0;
+            delayNode.connect(delayFb); delayFb.connect(delayNode); delayNode.connect(delayWet);
+
+            const convolver = state.audioCtx.createConvolver();
+            convolver.buffer = createImpulseResponse(state.audioCtx, 1.8, 3.0);
+            const revWet = state.audioCtx.createGain(); revWet.gain.value = 0.1;
+            convolver.connect(revWet);
+
+            const fxMerge = state.audioCtx.createGain();
+
+            const eqLow = state.audioCtx.createBiquadFilter(); eqLow.type = 'lowshelf'; eqLow.frequency.value = 120;
+            const eqMid = state.audioCtx.createBiquadFilter(); eqMid.type = 'peaking'; eqMid.frequency.value = 1200; eqMid.Q.value = 1.0;
+            const eqHigh = state.audioCtx.createBiquadFilter(); eqHigh.type = 'highshelf'; eqHigh.frequency.value = 6000;
+
+            const compressor = state.audioCtx.createDynamicsCompressor();
+            compressor.threshold.value = -12; compressor.knee.value = 12; compressor.ratio.value = 4;
+            compressor.attack.value = 0.01; compressor.release.value = 0.15;
+
+            const limiter = state.audioCtx.createDynamicsCompressor();
+            limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20;
+            limiter.attack.value = 0.002; limiter.release.value = 0.08;
+
+            const masterGain = state.audioCtx.createGain(); masterGain.gain.value = 0.9;
+
+            input.connect(crusher);
+            crusher.connect(saturator);
+            saturator.connect(overdrive);
+
+            overdrive.connect(ringDry);
+            overdrive.connect(ringNode);
+            ringNode.connect(ringWet);
+            ringDry.connect(ringMerge);
+            ringWet.connect(ringMerge);
+
+            ringMerge.connect(fxMerge);
+            ringMerge.connect(delayNode); delayWet.connect(fxMerge);
+            ringMerge.connect(convolver); revWet.connect(fxMerge);
+
+            fxMerge.connect(eqLow); eqLow.connect(eqMid); eqMid.connect(eqHigh);
+            eqHigh.connect(compressor); compressor.connect(limiter); limiter.connect(masterGain);
+            masterGain.connect(state.audioCtx.destination);
+
+            state.masterChain = {
+                input, crusher, saturator, overdrive,
+                ringDry, ringWet, ringOsc,
+                delayNode, delayWet, revWet,
+                eqLow, eqMid, eqHigh, compressor, limiter, masterGain
+            };
+            syncMasterControls();
+        }
+        if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+        return state.audioCtx;
+    }
+
+    function syncMasterControls() {
+        if (!state.masterChain) return;
+        const c = state.masterChain;
+        const low = parseFloat(document.getElementById('eqLow').value);
+        const mid = parseFloat(document.getElementById('eqMid').value);
+        const high = parseFloat(document.getElementById('eqHigh').value);
+        const compThresh = parseFloat(document.getElementById('fxCompThresh').value);
+        const limOn = document.getElementById('limiterEnabled').checked;
+        const limThresh = parseFloat(document.getElementById('limThresh').value);
+        const vol = parseFloat(document.getElementById('masterVol').value) / 100;
+
+        const crushAmt = parseFloat(document.getElementById('fxCrush').value);
+        const satAmt = parseFloat(document.getElementById('fxSat').value);
+        const driveAmt = parseFloat(document.getElementById('fxDrive').value);
+        const ringMix = parseFloat(document.getElementById('fxRingMix').value) / 100;
+        const ringFreq = parseFloat(document.getElementById('fxRingFreq').value);
+        const delayMix = parseFloat(document.getElementById('fxDelayMix').value) / 100;
+        const delayTime = parseFloat(document.getElementById('fxDelayTime').value) / 1000;
+        const revMix = parseFloat(document.getElementById('fxRevMix').value) / 100;
+
+        state.masterPitchSemitones = parseFloat(document.getElementById('fxPitch').value) || 0;
+        state.bitcrushAmount = crushAmt;
+
+        c.crusher.curve = makeBitcrushCurve(crushAmt);
+        c.saturator.curve = makeDistortionCurve(satAmt * 0.6, false);
+        c.overdrive.curve = makeDistortionCurve(driveAmt, true);
+        c.ringDry.gain.value = 1 - ringMix;
+        c.ringWet.gain.value = ringMix;
+        c.ringOsc.frequency.value = ringFreq;
+        c.delayWet.gain.value = delayMix;
+        c.delayNode.delayTime.value = delayTime;
+        c.revWet.gain.value = revMix;
+
+        c.eqLow.gain.value = low;
+        c.eqMid.gain.value = mid;
+        c.eqHigh.gain.value = high;
+        c.compressor.threshold.value = compThresh;
+        c.limiter.threshold.value = limOn ? limThresh : 0;
+        c.limiter.ratio.value = limOn ? 20 : 1;
+        c.masterGain.gain.value = vol;
+    }
+
+    // =========================================================================
+    // 3. DSP SYNTHESIS ENGINE
+    // =========================================================================
+    function createNoiseBuffer(ctx, durationSec) {
+        const len = Math.ceil(ctx.sampleRate * durationSec);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        return buf;
+    }
+
+    function makeDistortionCurve(amount, hard = false) {
+        const k = amount * (hard ? 2.5 : 0.8);
+        const n = 44100;
+        const curve = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+            const x = (i * 2) / n - 1;
+            curve[i] = hard
+                ? Math.max(-1, Math.min(1, x * (1 + k / 8)))
+                : ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+        }
+        return curve;
+    }
+
+    function createMetallicCluster(ctx, ratios, baseFreq, gainNode, durationSec) {
+        ratios.forEach(r => {
+            const osc = ctx.createOscillator();
+            osc.type = 'square';
+            osc.frequency.value = baseFreq * r;
+            const bp = ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.value = baseFreq * r;
+            bp.Q.value = 1.2;
+            osc.connect(bp);
+            bp.connect(gainNode);
+            osc.start(0);
+            osc.stop(durationSec);
+        });
+    }
+
+    async function renderDrumModule(modId, sampleRate = 44100, forcedDuration = null) {
+        const mod = MODULES.find(m => m.id === modId);
+        const p = state.values[modId];
+        const duration = forcedDuration || mod.defaultDuration;
+        const ctx = new OfflineAudioContext(1, Math.ceil(sampleRate * duration), sampleRate);
+        const now = 0;
+
+        const masterGain = ctx.createGain();
+        masterGain.gain.setValueAtTime((p.volume ?? 85) / 100, now);
+        masterGain.connect(ctx.destination);
+
+        if (modId === 'kick') {
+            const osc = ctx.createOscillator(); osc.type = 'sine';
+            osc.frequency.setValueAtTime(p.pitch + p.sweep, now);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, p.pitch), now + p.sweepTime / 1000);
+            const amp = ctx.createGain(); amp.gain.setValueAtTime(1.0, now);
+            amp.gain.exponentialRampToValueAtTime(0.001, now + p.decay / 1000);
+            const shaper = ctx.createWaveShaper(); shaper.curve = makeDistortionCurve(p.drive); shaper.oversample = '2x';
+            osc.connect(shaper); shaper.connect(amp); amp.connect(masterGain);
+            osc.start(now); osc.stop(duration);
+            if (p.click > 0) {
+                const n = ctx.createBufferSource(); n.buffer = createNoiseBuffer(ctx, 0.04);
+                const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800;
+                const cg = ctx.createGain(); cg.gain.setValueAtTime((p.click / 100) * 0.7, now);
+                cg.gain.exponentialRampToValueAtTime(0.001, now + 0.015);
+                n.connect(hp); hp.connect(cg); cg.connect(masterGain); n.start(now);
+            }
+        } else if (modId === 'snare') {
+            const osc = ctx.createOscillator(); osc.type = 'triangle';
+            osc.frequency.setValueAtTime(p.pitch * 1.6, now);
+            osc.frequency.exponentialRampToValueAtTime(p.pitch, now + 0.04);
+            const bg = ctx.createGain(); bg.gain.setValueAtTime(0.85, now);
+            bg.gain.exponentialRampToValueAtTime(0.001, now + p.bodyDecay / 1000);
+            osc.connect(bg);
+            const n = ctx.createBufferSource(); n.buffer = createNoiseBuffer(ctx, duration);
+            const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = p.tone; bp.Q.value = 0.85;
+            const ng = ctx.createGain(); ng.gain.setValueAtTime(p.noiseMix / 100, now);
+            ng.gain.exponentialRampToValueAtTime(0.001, now + p.noiseDecay / 1000);
+            n.connect(bp); bp.connect(ng);
+            const shaper = ctx.createWaveShaper(); shaper.curve = makeDistortionCurve(p.drive);
+            bg.connect(shaper); ng.connect(shaper); shaper.connect(masterGain);
+            osc.start(now); osc.stop(duration); n.start(now);
+        } else if (modId === 'clap') {
+            const n = ctx.createBufferSource(); n.buffer = createNoiseBuffer(ctx, duration);
+            const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = p.filterFreq; bp.Q.value = p.q;
+            const env = ctx.createGain(); env.gain.setValueAtTime(0.0001, now);
+            const spreadSec = p.spread / 1000, numBursts = Math.round(p.bursts);
+            for (let i = 0; i < numBursts; i++) {
+                const t = now + i * spreadSec;
+                env.gain.setValueAtTime(0.95, t);
+                env.gain.exponentialRampToValueAtTime(0.15, t + spreadSec * 0.85);
+            }
+            const tailStart = now + numBursts * spreadSec;
+            env.gain.setValueAtTime(0.85, tailStart);
+            env.gain.exponentialRampToValueAtTime(0.001, tailStart + p.decay / 1000);
+            n.connect(bp); bp.connect(env); env.connect(masterGain); n.start(now);
+        } else if (modId === 'rimshot') {
+            const o1 = ctx.createOscillator(); o1.type = 'triangle'; o1.frequency.setValueAtTime(p.freq1, now);
+            const o2 = ctx.createOscillator(); o2.type = 'square'; o2.frequency.setValueAtTime(p.freq2, now);
+            const env = ctx.createGain(); env.gain.setValueAtTime(0.9, now);
+            env.gain.exponentialRampToValueAtTime(0.001, now + p.decay / 1000);
+            const shaper = ctx.createWaveShaper(); shaper.curve = makeDistortionCurve(p.drive, true);
+            o1.connect(env);
+            const g2 = ctx.createGain(); g2.gain.value = 0.45; o2.connect(g2); g2.connect(env);
+            env.connect(shaper); shaper.connect(masterGain);
+            o1.start(now); o2.start(now); o1.stop(duration); o2.stop(duration);
+            if (p.click > 0) {
+                const n = ctx.createBufferSource(); n.buffer = createNoiseBuffer(ctx, 0.03);
+                const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 2;
+                const cg = ctx.createGain(); cg.gain.setValueAtTime((p.click / 100) * 0.9, now);
+                cg.gain.exponentialRampToValueAtTime(0.001, now + 0.012);
+                n.connect(bp); bp.connect(cg); cg.connect(masterGain); n.start(now);
+            }
+        } else if (modId === 'hihat' || modId === 'openhat') {
+            const clusterGain = ctx.createGain(); clusterGain.gain.value = 0.25;
+            createMetallicCluster(ctx, [1, 1.342, 1.618, 1.926, 2.502, 3.011], 320 * (p.tone / 100), clusterGain, duration);
+            const n = ctx.createBufferSource(); n.buffer = createNoiseBuffer(ctx, duration);
+            const ng = ctx.createGain(); ng.gain.value = (p.noiseMix / 100) * 0.85; n.connect(ng);
+            const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = p.hpFreq;
+            const env = ctx.createGain(); env.gain.setValueAtTime(1, now);
+            env.gain.exponentialRampToValueAtTime(0.001, now + p.decay / 1000);
+            clusterGain.connect(hp); ng.connect(hp); hp.connect(env); env.connect(masterGain); n.start(now);
+        } else if (modId === 'cymbal') {
+            const clusterGain = ctx.createGain(); clusterGain.gain.value = 0.2;
+            createMetallicCluster(ctx, [1, 1.29, 1.66, 2.04, 2.58, 3.17, 3.89], 260 * (p.tone / 100), clusterGain, duration);
+            const n = ctx.createBufferSource(); n.buffer = createNoiseBuffer(ctx, duration);
+            const ng = ctx.createGain(); ng.gain.value = (p.shimmer / 100) * 0.9; n.connect(ng);
+            const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = p.hpFreq;
+            const env = ctx.createGain(); env.gain.setValueAtTime(0.01, now);
+            env.gain.linearRampToValueAtTime(1, now + 0.008);
+            env.gain.exponentialRampToValueAtTime(0.001, now + p.decay / 1000);
+            clusterGain.connect(hp); ng.connect(hp); hp.connect(env); env.connect(masterGain); n.start(now);
+        } else if (modId === 'supersnare') {
+            const o1 = ctx.createOscillator(); o1.type = 'sine';
+            o1.frequency.setValueAtTime(p.pitch + p.punch, now);
+            o1.frequency.exponentialRampToValueAtTime(p.pitch, now + 0.065);
+            const o2 = ctx.createOscillator(); o2.type = 'sawtooth';
+            o2.frequency.setValueAtTime(p.pitch * 1.48, now);
+            o2.frequency.exponentialRampToValueAtTime(p.pitch * 1.02, now + 0.08);
+            const be = ctx.createGain(); be.gain.setValueAtTime(0.9, now);
+            be.gain.exponentialRampToValueAtTime(0.001, now + p.bodyDecay / 1000);
+            const g2 = ctx.createGain(); g2.gain.value = 0.25;
+            o1.connect(be); o2.connect(g2); g2.connect(be);
+            const n = ctx.createBufferSource(); n.buffer = createNoiseBuffer(ctx, duration);
+            const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 0.55;
+            const ne = ctx.createGain(); ne.gain.setValueAtTime(p.noiseMix / 100, now);
+            ne.gain.exponentialRampToValueAtTime(0.001, now + p.noiseDecay / 1000);
+            n.connect(bp); bp.connect(ne);
+            const shaper = ctx.createWaveShaper(); shaper.curve = makeDistortionCurve(p.drive, true); shaper.oversample = '2x';
+            be.connect(shaper); ne.connect(shaper); shaper.connect(masterGain);
+            o1.start(now); o2.start(now); o1.stop(duration); o2.stop(duration); n.start(now);
+        } else if (modId === 'hardcorekick') {
+            const osc = ctx.createOscillator(); osc.type = 'sine';
+            osc.frequency.setValueAtTime(p.pitch + p.sweep, now);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(25, p.pitch), now + p.sweepTime / 1000);
+            const env = ctx.createGain(); env.gain.setValueAtTime(1, now);
+            env.gain.setValueAtTime(1, now + (p.decay / 1000) * 0.65);
+            env.gain.exponentialRampToValueAtTime(0.001, now + p.decay / 1000);
+            const mb = ctx.createBiquadFilter(); mb.type = 'peaking'; mb.frequency.value = p.eqBoost; mb.Q.value = 1.8; mb.gain.value = 14;
+            const shaper = ctx.createWaveShaper(); shaper.curve = makeDistortionCurve(p.distortion, true); shaper.oversample = '4x';
+            osc.connect(mb); mb.connect(shaper); shaper.connect(env); env.connect(masterGain);
+            osc.start(now); osc.stop(duration);
+        } else if (modId === 'metalcymbal') {
+            const car = ctx.createOscillator(); car.type = 'sine'; car.frequency.value = p.carrier;
+            const modOsc = ctx.createOscillator(); modOsc.type = 'square'; modOsc.frequency.value = p.carrier * p.ratio;
+            const mg = ctx.createGain(); mg.gain.setValueAtTime(p.carrier * (p.modIndex / 100) * 4.5, now);
+            mg.gain.exponentialRampToValueAtTime(10, now + p.decay / 1000);
+            modOsc.connect(mg); mg.connect(car.frequency);
+            const n = ctx.createBufferSource(); n.buffer = createNoiseBuffer(ctx, duration);
+            const ng = ctx.createGain(); ng.gain.value = (p.noiseMix / 100) * 0.6; n.connect(ng);
+            const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1200;
+            const env = ctx.createGain(); env.gain.setValueAtTime(0.9, now);
+            env.gain.exponentialRampToValueAtTime(0.001, now + p.decay / 1000);
+            car.connect(hp); ng.connect(hp); hp.connect(env); env.connect(masterGain);
+            car.start(now); modOsc.start(now); car.stop(duration); modOsc.stop(duration); n.start(now);
+        }
+
+        return await ctx.startRendering();
+    }
+
+    async function bakeAllBuffers() {
+        for (const mod of MODULES) {
+            state.buffers[mod.id] = await renderDrumModule(mod.id);
+        }
+        if (state.buffers[state.activeModuleId]) {
+            drawWaveform(state.buffers[state.activeModuleId]);
+        }
+    }
+
+    async function rebakeActiveBuffer() {
+        const modId = state.activeModuleId;
+        state.buffers[modId] = await renderDrumModule(modId);
+        drawWaveform(state.buffers[modId]);
+    }
+
+    function playBufferAtTime(modId, time = null) {
+        if (state.mutes[modId]) return;
+        const ctx = ensureAudioContext();
+        const t = time !== null ? time : ctx.currentTime;
+        const pitchRatio = Math.pow(2, (state.masterPitchSemitones || 0) / 12);
+        const morph = state.morphSettings[modId] || { mix: 0, pitch: 0, mangle: 0 };
+        const sampleBuf = state.userSamples[modId];
+        const dspBuf = state.buffers[modId];
+
+        const dspGainVal = sampleBuf ? (1 - morph.mix / 100) : 1;
+        const sampleGainVal = sampleBuf ? (morph.mix / 100) : 0;
+
+        if (dspBuf && dspGainVal > 0.01) {
+            const src = ctx.createBufferSource();
+            src.buffer = dspBuf;
+            src.playbackRate.value = pitchRatio;
+            const g = ctx.createGain();
+            g.gain.value = dspGainVal;
+            src.connect(g);
+            g.connect(state.masterChain.input);
+            src.start(t);
+        }
+
+        if (sampleBuf && sampleGainVal > 0.01) {
+            const src = ctx.createBufferSource();
+            src.buffer = sampleBuf;
+            const samplePitchRatio = pitchRatio * Math.pow(2, (morph.pitch || 0) / 12);
+            src.playbackRate.value = samplePitchRatio;
+            const g = ctx.createGain();
+            g.gain.value = sampleGainVal;
+            src.connect(g);
+            g.connect(state.masterChain.input);
+            src.start(t);
+        }
+    }
+
+    function scheduler() {
+        const ctx = ensureAudioContext();
+        const bpm = Math.max(40, Math.min(260, parseFloat(document.getElementById('seqBpm').value) || 128));
+        const swingPct = parseFloat(document.getElementById('seqSwing').value) || 0;
+        const stepDuration = 60.0 / bpm / 4;
+
+        while (state.nextNoteTime < ctx.currentTime + 0.1) {
+            const step = state.currentStep;
+            const swingOffset = (step % 2 === 1) ? (stepDuration * (swingPct / 100) * 0.66) : 0;
+            const playTime = state.nextNoteTime + swingOffset;
+
+            MODULES.forEach(mod => {
+                if (state.pattern[mod.id][step]) {
+                    playBufferAtTime(mod.id, playTime);
+                }
+            });
+
+            const delayMs = Math.max(0, (playTime - ctx.currentTime) * 1000);
+            setTimeout(() => updatePlayhead(step), delayMs);
+
+            state.nextNoteTime += stepDuration;
+            if (!state.beatRepeatActive) {
+                state.currentStep = (state.currentStep + 1) % 16;
+            }
+        }
+    }
+
+    function startSequencer() {
+        const ctx = ensureAudioContext();
+        state.isPlaying = true;
+        state.currentStep = 0;
+        state.nextNoteTime = ctx.currentTime + 0.05;
+        state.timerId = setInterval(scheduler, 25);
+
+        document.getElementById('iconPlay').classList.add('hidden');
+        document.getElementById('iconStop').classList.remove('hidden');
+        document.getElementById('txtSeqPlay').textContent = 'Stop Seq';
+    }
+
+    function stopSequencer() {
+        state.isPlaying = false;
+        if (state.timerId) {
+            clearInterval(state.timerId);
+            state.timerId = null;
+        }
+        document.querySelectorAll('.step-cell').forEach(el => {
+            el.classList.remove('ring-2', 'ring-green-200');
+        });
+        document.getElementById('iconPlay').classList.remove('hidden');
+        document.getElementById('iconStop').classList.add('hidden');
+        document.getElementById('txtSeqPlay').textContent = 'Play Seq';
+    }
+
+    function updatePlayhead(step) {
+        if (!state.isPlaying) return;
+        document.querySelectorAll('.step-cell').forEach(el => {
+            if (parseInt(el.dataset.step, 10) === step) {
+                el.classList.add('ring-2', 'ring-green-200');
+            } else {
+                el.classList.remove('ring-2', 'ring-green-200');
+            }
+        });
+    }
+
+    // =========================================================================
+    // 5. LIVE MASTER AUDIO OUT RECORDING -> WAV
+    // =========================================================================
+    function toggleRecording() {
+        const ctx = ensureAudioContext();
+        const badge = document.getElementById('recStatusBadge');
+        const txt = document.getElementById('txtRecordOut');
+        const dot = document.getElementById('recDot');
+
+        if (!state.isRecording) {
+            state.recBuffers = [];
+            state.recProcessor = ctx.createScriptProcessor(4096, 1, 1);
+            state.recProcessor.onaudioprocess = (e) => {
+                if (!state.isRecording) return;
+                state.recBuffers.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+            };
+            state.masterChain.masterGain.connect(state.recProcessor);
+            state.recProcessor.connect(ctx.destination);
+            state.isRecording = true;
+
+            badge.textContent = 'RECORDING';
+            badge.className = 'text-[10px] text-black bg-green-400 px-2 py-0.5 rounded font-bold rec-blink';
+            txt.textContent = 'Stop & Save';
+            dot.classList.add('rec-blink');
+            showToast('Recording ZombieDrums Master Out...');
+        } else {
+            state.isRecording = false;
+            state.masterChain.masterGain.disconnect(state.recProcessor);
+            state.recProcessor.disconnect();
+
+            badge.textContent = 'IDLE';
+            badge.className = 'text-[10px] text-green-500 bg-black px-2 py-0.5 rounded border border-green-500/50';
+            txt.textContent = 'Record Out';
+            dot.classList.remove('rec-blink');
+
+            const totalLen = state.recBuffers.reduce((acc, b) => acc + b.length, 0);
+            if (totalLen === 0) return;
+            const merged = new Float32Array(totalLen);
+            let offset = 0;
+            for (const b of state.recBuffers) { merged.set(b, offset); offset += b.length; }
+
+            const wavBlob = encodeFloatArrayToWav(merged, ctx.sampleRate, true);
+            const url = URL.createObjectURL(wavBlob);
+            const a = document.createElement('a');
+            a.href = url;
+            const ts = new Date().toISOString().slice(11, 19).replace(/:/g, '');
+            a.download = `ZombieDrums_Mix_${ctx.sampleRate}Hz_${ts}.wav`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`Saved WAV (${(totalLen / ctx.sampleRate).toFixed(1)}s)`);
+        }
+    }
+
+    // =========================================================================
+    // 6. WAV ENCODER (16-bit PCM)
+    // =========================================================================
+    function encodeFloatArrayToWav(rawData, sampleRate, normalize = true) {
+        const samples = new Float32Array(rawData.length);
+        let peak = 0;
+        for (let i = 0; i < rawData.length; i++) {
+            const abs = Math.abs(rawData[i]);
+            if (abs > peak) peak = abs;
+        }
+        const gain = (normalize && peak > 0) ? (0.966 / peak) : 1.0;
+        for (let i = 0; i < rawData.length; i++) {
+            samples[i] = Math.max(-1, Math.min(1, rawData[i] * gain));
+        }
+
+        const buffer = new ArrayBuffer(44 + samples.length * 2);
+        const view = new DataView(buffer);
+        const writeStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + samples.length * 2, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, 'data');
+        view.setUint32(40, samples.length * 2, true);
+
+        let off = 44;
+        for (let i = 0; i < samples.length; i++, off += 2) {
+            const s = Math.max(-1, Math.min(1, samples[i]));
+            view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        }
+        return new Blob([view], { type: 'audio/wav' });
+    }
+
+    // =========================================================================
+    // 7. VISUALIZER & UI RENDERING
+    // =========================================================================
+    function drawWaveform(audioBuffer) {
+        if (!audioBuffer) return;
+        const canvas = document.getElementById('waveformCanvas');
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        const w = rect.width, h = rect.height;
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.strokeStyle = 'rgba(34, 197, 94, 0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
+        for (let i = 1; i < 4; i++) { ctx.moveTo((w / 4) * i, 0); ctx.lineTo((w / 4) * i, h); }
+        ctx.stroke();
+
+        const data = audioBuffer.getChannelData(0);
+        let peak = 0;
+        for (let i = 0; i < data.length; i++) if (Math.abs(data[i]) > peak) peak = Math.abs(data[i]);
+        const db = peak > 0 ? (20 * Math.log10(peak)).toFixed(2) : '-∞';
+        document.getElementById('renderBadge').textContent = `Peak: ${db} dB | ${audioBuffer.duration.toFixed(2)} s`;
+
+        const step = Math.ceil(data.length / w);
+        const amp = h / 2 - 10;
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.2)';
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 1.6;
+        ctx.shadowColor = '#22c55e';
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        for (let x = 0; x < w; x++) {
+            let max = -1;
+            const s = x * step;
+            for (let j = 0; j < step; j++) if ((data[s + j] || 0) > max) max = data[s + j] || 0;
+            if (x === 0) ctx.moveTo(x, h / 2 - max * amp);
+            else ctx.lineTo(x, h / 2 - max * amp);
+        }
+        for (let x = w - 1; x >= 0; x--) {
+            let min = 1;
+            const s = x * step;
+            for (let j = 0; j < step; j++) if ((data[s + j] || 0) < min) min = data[s + j] || 0;
+            ctx.lineTo(x, h / 2 - min * amp);
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0;
+    }
+
+    function renderSequencerGrid() {
+        const grid = document.getElementById('sequencerGrid');
+        grid.innerHTML = '';
+
+        const hdr = document.createElement('div');
+        hdr.className = 'grid grid-cols-[155px_repeat(16,minmax(0,1fr))] gap-1 items-center mb-1';
+        hdr.innerHTML = `<div class="text-[10px] text-green-500 pl-2">TRACK / MUTE</div>` +
+            Array.from({ length: 16 }, (_, i) =>
+                `<div class="text-[10px] text-center ${i % 4 === 0 ? 'text-green-300 font-bold' : 'text-green-700'}">${i + 1}</div>`
+            ).join('');
+        grid.appendChild(hdr);
+
+        MODULES.forEach(mod => {
+            const isSelected = mod.id === state.activeModuleId;
+            const isMuted = state.mutes[mod.id];
+            const row = document.createElement('div');
+            row.className = 'grid grid-cols-[155px_repeat(16,minmax(0,1fr))] gap-1 items-center';
+
+            const labelWrap = document.createElement('div');
+            labelWrap.className = `flex items-center justify-between gap-1 px-2 py-1 rounded border text-xs cursor-pointer transition ${
+                isSelected ? 'bg-green-950/70 border-green-300 text-green-200 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-black border-green-500/40 text-green-500 hover:border-green-400'
+            }`;
+            labelWrap.innerHTML = `
+                <button class="flex-1 text-left font-bold tracking-wide truncate text-[11px]">${mod.name}</button>
+                <button class="mute-btn text-[9px] px-1.5 py-0.5 rounded border ${isMuted ? 'bg-green-400 text-black border-green-300 font-bold' : 'bg-black text-green-500 border-green-500/40 hover:text-green-300'}">${isMuted ? 'M' : 'ON'}</button>
+            `;
+            labelWrap.querySelector('button').addEventListener('click', () => {
+                state.activeModuleId = mod.id;
+                renderSequencerGrid();
+                renderParams();
+                drawWaveform(state.buffers[mod.id]);
+                playBufferAtTime(mod.id);
+            });
+            labelWrap.querySelector('.mute-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                state.mutes[mod.id] = !state.mutes[mod.id];
+                renderSequencerGrid();
+            });
+            row.appendChild(labelWrap);
+
+            for (let s = 0; s < 16; s++) {
+                const active = state.pattern[mod.id][s];
+                const isBeat = Math.floor(s / 4) % 2 === 0;
+                const btn = document.createElement('button');
+                btn.dataset.step = s;
+                btn.className = `step-cell h-7 rounded border transition-all ${
+                    active
+                        ? 'bg-green-400 border-green-200 shadow-[0_0_10px_rgba(74,222,128,0.7)]'
+                        : (isBeat ? 'bg-[#07140a] border-green-500/40 hover:border-green-400' : 'bg-black border-green-900 hover:border-green-400')
+                }`;
+                btn.addEventListener('click', () => {
+                    state.pattern[mod.id][s] = !state.pattern[mod.id][s];
+                    if (state.pattern[mod.id][s]) playBufferAtTime(mod.id);
+                    renderSequencerGrid();
+                });
+                row.appendChild(btn);
+            }
+
+            grid.appendChild(row);
+        });
+    }
+
+    function renderParams() {
+        const mod = MODULES.find(m => m.id === state.activeModuleId);
+        document.getElementById('activeModuleTitle').textContent = mod.name;
+        document.getElementById('activeModuleDesc').textContent = mod.desc;
+
+        const morph = state.morphSettings[mod.id] || { mix: 0, pitch: 0, mangle: 0 };
+        document.getElementById('morphMix').value = morph.mix;
+        document.getElementById('morphMixVal').textContent = `${morph.mix}%`;
+        document.getElementById('morphPitch').value = morph.pitch;
+        document.getElementById('morphPitchVal').textContent = `${morph.pitch} st`;
+        document.getElementById('morphMangle').value = morph.mangle;
+        document.getElementById('morphMangleVal').textContent = `${morph.mangle}%`;
+
+        const info = state.userSampleInfo[mod.id];
+        document.getElementById('sampleStatus').textContent = info
+            ? `Loaded: ${info.name} | Duration: ${info.duration}s | Peak: ${info.peakDb} dB | Est. Freq: ~${info.estFreq} Hz`
+            : 'No external sample loaded for this module yet — drop or load audio files above.';
+
+        const container = document.getElementById('paramsContainer');
+        container.innerHTML = '';
+        const vals = state.values[mod.id];
+
+        mod.params.forEach(p => {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'flex flex-col gap-1.5';
+            const valueId = `val-${mod.id}-${p.id}`;
+            wrapper.innerHTML = `
+                <div class="flex items-center justify-between text-xs">
+                    <label for="slider-${p.id}" class="font-medium text-green-400">${p.label}</label>
+                    <span id="${valueId}" class="font-semibold text-green-200 bg-black px-2 py-0.5 rounded border border-green-500/60">
+                        ${vals[p.id]}${p.unit ? ' ' + p.unit : ''}
+                    </span>
+                </div>
+                <input id="slider-${p.id}" type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.id]}">
+            `;
+            const slider = wrapper.querySelector('input');
+            slider.addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value);
+                state.values[mod.id][p.id] = v;
+                document.getElementById(valueId).textContent = `${v}${p.unit ? ' ' + p.unit : ''}`;
+                rebakeActiveBuffer();
+            });
+            slider.addEventListener('change', () => playBufferAtTime(mod.id));
+            container.appendChild(wrapper);
+        });
+    }
+
+    function showToast(msg) {
+        const toast = document.getElementById('toast');
+        document.getElementById('toastMsg').textContent = msg;
+        toast.classList.remove('translate-y-20', 'opacity-0');
+        setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 2400);
+    }
+
+    // =========================================================================
+    // 8. EVENT LISTENERS
+    // =========================================================================
+    document.getElementById('btnSeqPlay').addEventListener('click', () => {
+        if (state.isPlaying) stopSequencer();
+        else startSequencer();
+    });
+
+    // Hybrid DSP Morpher & Audio Analyzer
+    function analyzeAudioBuffer(buf) {
+        const data = buf.getChannelData(0);
+        let peak = 0, zeroCrossings = 0;
+        for (let i = 0; i < data.length; i++) {
+            const abs = Math.abs(data[i]);
+            if (abs > peak) peak = abs;
+            if (i > 0 && ((data[i - 1] >= 0 && data[i] < 0) || (data[i - 1] < 0 && data[i] >= 0))) zeroCrossings++;
+        }
+        const peakDb = peak > 0 ? (20 * Math.log10(peak)).toFixed(1) : '-∞';
+        const estFreq = Math.round((zeroCrossings / 2) / buf.duration);
+        return { duration: buf.duration.toFixed(2), peakDb, estFreq };
+    }
+
+    document.getElementById('sampleUpload').addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
+        if (!files.length) return;
+        const ctx = ensureAudioContext();
+        const startIdx = MODULES.findIndex(m => m.id === state.activeModuleId);
+
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            const targetMod = MODULES[(startIdx + i) % MODULES.length];
+            const arr = await file.arrayBuffer();
+            const decoded = await ctx.decodeAudioData(arr);
+            state.userSamples[targetMod.id] = decoded;
+            const stats = analyzeAudioBuffer(decoded);
+            state.userSampleInfo[targetMod.id] = { name: file.name, ...stats };
+            state.morphSettings[targetMod.id].mix = 50;
+        }
+        renderParams();
+        showToast(`Loaded & analyzed ${files.length} audio file(s)!`);
+    });
+
+    ['morphMix', 'morphPitch', 'morphMangle'].forEach(id => {
+        document.getElementById(id).addEventListener('input', (e) => {
+            const v = parseFloat(e.target.value);
+            const m = state.morphSettings[state.activeModuleId];
+            if (id === 'morphMix') { m.mix = v; document.getElementById('morphMixVal').textContent = `${v}%`; }
+            if (id === 'morphPitch') { m.pitch = v; document.getElementById('morphPitchVal').textContent = `${v} st`; }
+            if (id === 'morphMangle') { m.mangle = v; document.getElementById('morphMangleVal').textContent = `${v}%`; }
+        });
+    });
+    document.getElementById('limiterEnabled').addEventListener('change', syncMasterControls);
+    document.getElementById('fxCompThresh').addEventListener('input', (e) => {
+        document.getElementById('fxCompThreshVal').textContent = `${e.target.value} dB`;
+        syncMasterControls();
+    });
+    document.getElementById('limThresh').addEventListener('input', (e) => {
+        document.getElementById('limThreshVal').textContent = `${parseFloat(e.target.value).toFixed(1)} dB`;
+        syncMasterControls();
+    });
+    document.getElementById('masterVol').addEventListener('input', (e) => {
+        document.getElementById('masterVolVal').textContent = `${e.target.value}%`;
+        syncMasterControls();
+    });
+
+    const fxSliderBindings = [
+        { id: 'fxPitch', suffix: ' st' },
+        { id: 'fxCrush', suffix: '%' },
+        { id: 'fxSat', suffix: '%' },
+        { id: 'fxDrive', suffix: '%' },
+        { id: 'fxRingMix', suffix: '%' },
+        { id: 'fxRingFreq', suffix: 'Hz' },
+        { id: 'fxDelayMix', suffix: '%' },
+        { id: 'fxDelayTime', suffix: 'ms' },
+        { id: 'fxRevMix', suffix: '%' }
+    ];
+    fxSliderBindings.forEach(b => {
+        document.getElementById(b.id).addEventListener('input', (e) => {
+            document.getElementById(b.id + 'Val').textContent = `${e.target.value}${b.suffix}`;
+            syncMasterControls();
+        });
+    });
+
+    const bindHoldBtn = (id, flagKey, activeClass) => {
+        const btn = document.getElementById(id);
+        const start = (e) => { e.preventDefault(); state[flagKey] = true; btn.classList.add(...activeClass); };
+        const stop = () => { state[flagKey] = false; btn.classList.remove(...activeClass); };
+        btn.addEventListener('mousedown', start);
+        btn.addEventListener('touchstart', start);
+        ['mouseup', 'mouseleave', 'touchend', 'touchcancel'].forEach(ev => btn.addEventListener(ev, stop));
+    };
+    bindHoldBtn('btnBeatRepeat', 'beatRepeatActive', ['bg-green-400', 'text-black', 'font-bold']);
+    bindHoldBtn('btnGlitch', 'glitchActive', ['bg-green-400', 'text-black', 'font-bold']);
+
+    document.getElementById('btnRandomize').addEventListener('click', async () => {
+        const mod = MODULES.find(m => m.id === state.activeModuleId);
+        mod.params.forEach(p => {
+            if (p.id === 'volume') return;
+            const stepped = Math.round((p.min + Math.random() * (p.max - p.min)) / p.step) * p.step;
+            state.values[mod.id][p.id] = Number(stepped.toFixed(2));
+        });
+        renderParams();
+        await rebakeActiveBuffer();
+        playBufferAtTime(mod.id);
+    });
+
+    document.getElementById('btnReset').addEventListener('click', async () => {
+        const mod = MODULES.find(m => m.id === state.activeModuleId);
+        mod.params.forEach(p => { state.values[mod.id][p.id] = p.val; });
+        renderParams();
+        await rebakeActiveBuffer();
+        playBufferAtTime(mod.id);
+    });
+
+    document.getElementById('btnExportWav').addEventListener('click', async () => {
+        const mod = MODULES.find(m => m.id === state.activeModuleId);
+        const sr = parseInt(document.getElementById('exportSampleRate').value, 10);
+        const durSetting = document.getElementById('exportDuration').value;
+        const duration = durSetting === 'auto' ? mod.defaultDuration : parseFloat(durSetting);
+        const normalize = document.getElementById('normalizeWav').checked;
+        const buffer = await renderDrumModule(mod.id, sr, duration);
+        const wavBlob = encodeFloatArrayToWav(buffer.getChannelData(0), sr, normalize);
+        const url = URL.createObjectURL(wavBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        const ts = new Date().toISOString().slice(11, 19).replace(/:/g, '');
+        a.download = `ZombieDrums_${mod.id}_${sr}Hz_${ts}.wav`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`Saved ${mod.name} (${sr / 1000} kHz WAV)`);
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+        if (e.code === 'Space') {
+            e.preventDefault();
+            if (state.isPlaying) stopSequencer();
+            else startSequencer();
+        } else {
+            const matched = MODULES.find(m => m.key === e.key);
+            if (matched) {
+                state.activeModuleId = matched.id;
+                renderSequencerGrid();
+                renderParams();
+                drawWaveform(state.buffers[matched.id]);
+                playBufferAtTime(matched.id);
+            }
+        }
+    });
+
+    window.addEventListener('resize', () => {
+        if (state.buffers[state.activeModuleId]) drawWaveform(state.buffers[state.activeModuleId]);
+    });
+
+    window.addEventListener('load', async () => {
+        renderSequencerGrid();
+        renderParams();
+        await bakeAllBuffers();
+    });
+    </script>
+</body>
+</html>
